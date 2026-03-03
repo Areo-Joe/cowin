@@ -45,6 +45,198 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         // 设置菜单栏图标
         setupMenuBar()
+
+        // 注册 URL 处理
+        NSAppleEventManager.shared().setEventHandler(
+            self,
+            andSelector: #selector(handleURLEvent(_:withReplyEvent:)),
+            forEventClass: AEEventClass(kInternetEventClass),
+            andEventID: AEEventID(kAEGetURL)
+        )
+    }
+
+    // MARK: - URL Handling
+
+    @objc private func handleURLEvent(_ event: NSAppleEventDescriptor, withReplyEvent replyEvent: NSAppleEventDescriptor) {
+        guard let urlString = event.paramDescriptor(forKeyword: AEKeyword(keyDirectObject))?.stringValue,
+              let url = URL(string: urlString),
+              url.scheme == "cowin" else {
+            return
+        }
+
+        let command = url.host ?? ""
+        let path = url.path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+
+        // 在主线程上执行
+        Task { @MainActor in
+            self.handleCommand(command: command, path: path)
+        }
+    }
+
+    @MainActor
+    private func handleCommand(command: String, path: String) {
+        guard let appState = appState else {
+            sendResponse("error:应用未初始化")
+            return
+        }
+
+        let pathParts = path.split(separator: "/").map { String($0).removingPercentEncoding ?? String($0) }
+
+        switch command {
+        // 窗口组操作
+        case "list":
+            let result = appState.windowGroups.enumerated().map { "\($0.offset + 1). \($0.element.name)" }
+            sendResponse(result.joined(separator: "\n"))
+
+        case "create":
+            guard let name = pathParts.first, !name.isEmpty else {
+                sendResponse("error:缺少组名")
+                return
+            }
+            let newGroup = WindowGroup(name: name, icon: "folder", windowRefs: [])
+            appState.windowGroups.append(newGroup)
+            sendResponse("ok")
+
+        case "delete":
+            guard let name = pathParts.first, !name.isEmpty else {
+                sendResponse("error:缺少组名")
+                return
+            }
+            if let index = appState.windowGroups.firstIndex(where: { $0.name == name }) {
+                appState.windowGroups.remove(at: index)
+                sendResponse("ok")
+            } else {
+                sendResponse("error:窗口组不存在")
+            }
+
+        case "rename":
+            guard pathParts.count >= 2 else {
+                sendResponse("error:缺少参数")
+                return
+            }
+            let oldName = pathParts[0]
+            let newName = pathParts[1]
+            if let index = appState.windowGroups.firstIndex(where: { $0.name == oldName }) {
+                appState.windowGroups[index].name = newName
+                sendResponse("ok")
+            } else {
+                sendResponse("error:窗口组不存在")
+            }
+
+        case "switch":
+            guard let name = pathParts.first, !name.isEmpty else {
+                sendResponse("error:缺少组名")
+                return
+            }
+            if let group = appState.windowGroups.first(where: { $0.name == name }) {
+                appState.switchToGroup(group)
+                sendResponse("ok")
+            } else {
+                sendResponse("error:窗口组不存在")
+            }
+
+        // 窗口操作
+        case "windows":
+            let windows = appState.getAllWindows()
+            // 显示格式: ID [应用名] 标题
+            let result = windows.map { "\($0.id)  [\($0.appName)] \($0.title)" }
+            sendResponse(result.joined(separator: "\n"))
+
+        case "show":
+            guard let name = pathParts.first, !name.isEmpty else {
+                sendResponse("error:缺少组名")
+                return
+            }
+            guard let group = appState.windowGroups.first(where: { $0.name == name }) else {
+                sendResponse("error:窗口组不存在")
+                return
+            }
+            // 显示格式: ID [应用] 标题
+            let result = group.windowRefs.map { "\($0.windowId)  [\($0.appBundleId)] \($0.windowTitle)" }
+            sendResponse(result.joined(separator: "\n"))
+
+        case "add":
+            guard pathParts.count >= 2 else {
+                sendResponse("error:缺少参数")
+                return
+            }
+            let name = pathParts[0]
+            let idsStr = pathParts[1]
+            let ids = idsStr.split(separator: ",").compactMap { UInt32($0) }
+
+            guard let index = appState.windowGroups.firstIndex(where: { $0.name == name }) else {
+                sendResponse("error:窗口组不存在")
+                return
+            }
+
+            let allWindows = appState.getAllWindows()
+            var addedCount = 0
+            for id in ids {
+                if let window = allWindows.first(where: { $0.id == id }) {
+                    let ref = WindowRef.from(window)
+                    if !appState.windowGroups[index].windowRefs.contains(ref) {
+                        appState.windowGroups[index].windowRefs.append(ref)
+                        addedCount += 1
+                    }
+                }
+            }
+            sendResponse("ok")
+
+        case "add-all":
+            guard let name = pathParts.first, !name.isEmpty else {
+                sendResponse("error:缺少组名")
+                return
+            }
+            guard let index = appState.windowGroups.firstIndex(where: { $0.name == name }) else {
+                sendResponse("error:窗口组不存在")
+                return
+            }
+
+            let allWindows = appState.getAllWindows()
+            var addedCount = 0
+            for window in allWindows {
+                let ref = WindowRef.from(window)
+                if !appState.windowGroups[index].windowRefs.contains(ref) {
+                    appState.windowGroups[index].windowRefs.append(ref)
+                    addedCount += 1
+                }
+            }
+            sendResponse("ok:\(addedCount)")
+
+        case "remove":
+            guard pathParts.count >= 2 else {
+                sendResponse("error:缺少参数")
+                return
+            }
+            let name = pathParts[0]
+            let idsStr = pathParts[1]
+            let ids = Set(idsStr.split(separator: ",").compactMap { UInt32($0) })
+
+            guard let groupIndex = appState.windowGroups.firstIndex(where: { $0.name == name }) else {
+                sendResponse("error:窗口组不存在")
+                return
+            }
+
+            // 移除匹配 ID 的窗口
+            appState.windowGroups[groupIndex].windowRefs.removeAll { ids.contains($0.windowId) }
+            sendResponse("ok")
+
+        case "reset":
+            appState.windowGroups.removeAll()
+            sendResponse("ok")
+
+        default:
+            sendResponse("error:未知命令")
+        }
+    }
+
+    private func sendResponse(_ message: String) {
+        DistributedNotificationCenter.default().postNotificationName(
+            NSNotification.Name("com.joe.cowin.response"),
+            object: message,
+            userInfo: nil,
+            deliverImmediately: true
+        )
     }
 
     func applicationWillTerminate(_ notification: Notification) {

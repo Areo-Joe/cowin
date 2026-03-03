@@ -60,6 +60,25 @@
 		};
 /* End PBXGroup section */
 
+/* Begin PBXShellScriptBuildPhase section */
+		D85881FF2F541F7500B4DFAF /* Build CLI */ = {
+			isa = PBXShellScriptBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputPaths = (
+				"$(SRCROOT)/cowin-cli/main.swift",
+			);
+			name = "Build CLI";
+			outputPaths = (
+				"$(BUILT_PRODUCTS_DIR)/$(CONTENTS_FOLDER_PATH)/Resources/cowin-cli",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/bash;
+			shellScript = "set -e\n\nCLI_SOURCE=\"${SRCROOT}/cowin-cli/main.swift\"\nCLI_OUTPUT=\"${BUILT_PRODUCTS_DIR}/${CONTENTS_FOLDER_PATH}/Resources/cowin-cli\"\n\necho \"Building CLI from: ${CLI_SOURCE}\"\necho \"Output to: ${CLI_OUTPUT}\"\n\n# Create Resources directory if needed\nmkdir -p \"$(dirname \"${CLI_OUTPUT}\")\"\n\n# Compile CLI\nswiftc -O -o \"${CLI_OUTPUT}\" \"${CLI_SOURCE}\"\n\n# Set executable permission\nchmod +x \"${CLI_OUTPUT}\"\n\necho \"CLI build complete\"\n";
+		};
+/* End PBXShellScriptBuildPhase section */
+
 /* Begin PBXNativeTarget section */
 		D85881E82F541F7500B4DFAF /* cowin */ = {
 			isa = PBXNativeTarget;
@@ -68,6 +87,7 @@
 				D85881E52F541F7500B4DFAF /* Sources */,
 				D85881E62F541F7500B4DFAF /* Frameworks */,
 				D85881E72F541F7500B4DFAF /* Resources */,
+				D85881FF2F541F7500B4DFAF /* Build CLI */,
 			);
 			buildRules = (
 			);

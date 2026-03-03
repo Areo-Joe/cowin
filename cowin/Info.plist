@@ -45,6 +45,19 @@
 	<!-- 应用类别 -->
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.productivity</string>
+
+	<!-- URL Scheme for CLI -->
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>com.joe.cowin</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>cowin</string>
+			</array>
+		</dict>
+	</array>
 </dict>
 </plist>
 
